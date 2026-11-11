@@ -369,3 +369,62 @@ TEST(UnorderedMapifyString, CGStyleFormat) {
     
     EXPECT_EQ(result, expected);
 }
+
+// ============================================================================
+// TESTS - floatToString()
+// ============================================================================
+
+TEST(FloatToString, RemovesTrailingZeroesByDefault) {
+    EXPECT_EQ(floatToString(12.0f), "12");
+    EXPECT_EQ(floatToString(6.1f, {.precision = 1}), "6.1");
+}
+
+TEST(FloatToString, KeepsTrailingZeroesWhenAsked) {
+    EXPECT_EQ(floatToString(2.1f, {.removeTrailingZeroes = false, .precision = 2}), "2.10");
+}
+
+TEST(FloatToString, RoundsRatherThanTruncates) {
+    EXPECT_EQ(floatToString(52.9999962f, {.precision = 1}), "53");
+    EXPECT_EQ(floatToString(66.6666f, {.precision = 1}), "66.7");
+}
+
+TEST(FloatToString, NegativeValueRoundingToZeroHasNoSign) {
+    EXPECT_EQ(floatToString(-0.04f, {.precision = 1}), "0");
+    EXPECT_EQ(floatToString(-0.04f, {.removeTrailingZeroes = false, .precision = 1}), "0.0");
+    EXPECT_EQ(floatToString(-0.4f, {.precision = 1}), "-0.4");
+}
+
+// ============================================================================
+// TESTS - formatPercent()
+// ============================================================================
+
+TEST(FormatPercent, WholePercentagesShowNoDecimals) {
+    EXPECT_EQ(formatPercent(0.53f), "53%");
+    EXPECT_EQ(formatPercent(1.0f), "100%");
+    EXPECT_EQ(formatPercent(0.0f), "0%");
+}
+
+TEST(FormatPercent, RecoversWholePercentagesStoredJustBelow) {
+    // 53/100 divided first is stored as 0.52999997f
+    EXPECT_EQ(formatPercent(static_cast<float>(53) / 100), "53%");
+    for (int hits = 0; hits <= 100; ++hits) {
+        EXPECT_EQ(formatPercent(static_cast<float>(hits) / 100), std::to_string(hits) + "%") << "hits = " << hits;
+    }
+}
+
+TEST(FormatPercent, DefaultPrecisionIsOneDecimalPlace) {
+    EXPECT_EQ(formatPercent(2.0f / 3.0f), "66.7%");
+    EXPECT_EQ(formatPercent(1.0f / 21.0f), "4.8%");
+}
+
+TEST(FormatPercent, PrecisionParameter) {
+    EXPECT_EQ(formatPercent(2.0f / 3.0f, 0), "67%");
+    EXPECT_EQ(formatPercent(0.0004f, 2), "0.04%");
+    EXPECT_EQ(formatPercent(0.125f, 2), "12.5%");
+    EXPECT_EQ(formatPercent(0.0004f), "0%");
+}
+
+TEST(FormatPercent, NegativeFractions) {
+    EXPECT_EQ(formatPercent(-0.25f), "-25%");
+    EXPECT_EQ(formatPercent(-0.0001f), "0%");
+}

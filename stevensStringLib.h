@@ -1993,6 +1993,34 @@ namespace stevensStringLib
                 result.pop_back();
         }
 
+        // A tiny negative value rounds to zero but keeps its sign ("-0.0", or "-0" once stripped) -- zero has no sign
+        if (result.find_first_not_of("-0.") == std::string::npos && result.front() == '-')
+        {
+            result.erase(0, 1);
+        }
+
         return result;
+    }
+
+    /**
+     * @brief Format a fraction as a percentage: multiplied by 100, rounded to `precision` decimal places, with
+     *        insignificant trailing zeroes (and a bare decimal point) dropped, then a "%" appended.
+     *
+     * Rounds rather than truncates, so a fraction stored just below a whole percentage (53/100 is stored as
+     * 0.52999997f) still shows that percentage. Adds no "+" sign -- callers showing signed changes prepend it.
+     *
+     * Examples:
+     *   formatPercent(0.53f)        → "53%"
+     *   formatPercent(2.0f / 3.0f)  → "66.7%"
+     *   formatPercent(0.125f, 2)    → "12.5%"
+     *   formatPercent(0.0004f, 2)   → "0.04%"
+     *   formatPercent(-0.25f)       → "-25%"
+     *
+     * @param fraction The value as a fraction of one (0.53 for 53%)
+     * @param precision The most decimal places to show (default 1)
+     */
+    inline std::string formatPercent(float fraction, int precision = 1)
+    {
+        return floatToString(fraction * 100.0f, {.removeTrailingZeroes = true, .precision = precision}) + "%";
     }
 }
