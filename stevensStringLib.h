@@ -47,6 +47,7 @@
 #include<cctype>
 #include<locale>
 #include<charconv>
+#include<cmath>
 #include<map>
 #include<unordered_map>
 #include<random>
@@ -1965,11 +1966,16 @@ namespace stevensStringLib
     };
 
     /**
-     * @brief Convert a floating-point number to a string.
+     * @brief Convert a floating-point number to a string, cut (not rounded) to `precision` digits after the decimal
+     *        point.
+     *
+     * Cuts the number's visual representation -- the shortest decimal that reads back as the same float, as
+     * std::to_chars gives it -- not its raw binary value, so the digits are the ones you'd write: 0.7f is stored as
+     * 0.69999998 but cuts to "0.7", not "0.6". Round first (e.g. formatPercent()) where the nearest value is wanted.
      *
      * Controlled by FloatToStringSettings:
      *   removeTrailingZeroes (default true)  — strip trailing zeros and bare decimal point
-     *   precision            (default 6)     — decimal places before any stripping
+     *   precision            (default 6)     — most digits kept after the decimal point
      *
      * Examples with defaults:
      *   floatToString(12.0)      → "12"
@@ -1977,14 +1983,40 @@ namespace stevensStringLib
      *   floatToString(6.100)     → "6.1"
      *
      * Examples with fixed precision:
+     *   floatToString(12.4442f, {.precision = 2})                             → "12.44"
+     *   floatToString(15.99002f, {.precision = 1})                            → "15.9"
      *   floatToString(2.1f,  {.removeTrailingZeroes = false, .precision = 2}) → "2.10"
      *   floatToString(0.01f, {.removeTrailingZeroes = false, .precision = 2}) → "0.01"
      */
     inline std::string floatToString(const float& value, FloatToStringSettings settings = {})
     {
+        const size_t precision = static_cast<size_t>(std::max(settings.precision, 0));
+
+        // The float's visual representation: the shortest fixed-notation decimal that reads back as this value
         char buffer[64];
-        snprintf(buffer, sizeof(buffer), "%.*f", settings.precision, value);
-        std::string result(buffer);
+        const std::to_chars_result converted = std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::fixed);
+        std::string result(buffer, converted.ptr);
+
+        // Cut to `precision` digits after the point, or pad with zeroes up to it
+        size_t point = result.find('.');
+        if (point == std::string::npos)
+        {
+            point = result.size();
+            result += '.';
+        }
+        const size_t digitsAfterPoint = result.size() - point - 1;
+        if (digitsAfterPoint > precision)
+        {
+            result.erase(point + 1 + precision);
+        }
+        else
+        {
+            result.append(precision - digitsAfterPoint, '0');
+        }
+        if (result.back() == '.')
+        {
+            result.pop_back();
+        }
 
         if (settings.removeTrailingZeroes && result.find('.') != std::string::npos)
         {
@@ -1993,7 +2025,7 @@ namespace stevensStringLib
                 result.pop_back();
         }
 
-        // A tiny negative value rounds to zero but keeps its sign ("-0.0", or "-0" once stripped) -- zero has no sign
+        // A small negative value cut to zero keeps its sign ("-0.0", or "-0" once stripped) -- zero has no sign
         if (result.find_first_not_of("-0.") == std::string::npos && result.front() == '-')
         {
             result.erase(0, 1);
@@ -2003,24 +2035,30 @@ namespace stevensStringLib
     }
 
     /**
-     * @brief Format a fraction as a percentage: multiplied by 100, rounded to `precision` decimal places, with
-     *        insignificant trailing zeroes (and a bare decimal point) dropped, then a "%" appended.
+     * @brief Format a fraction as a percentage: multiplied by 100, rounded to `precision` decimal places (to nearest,
+     *        exact halves away from zero), with insignificant trailing zeroes (and a bare decimal point) dropped, then
+     *        a "%" appended.
      *
-     * Rounds rather than truncates, so a fraction stored just below a whole percentage (53/100 is stored as
-     * 0.52999997f) still shows that percentage. Adds no "+" sign -- callers showing signed changes prepend it.
+     * Rounds rather than cuts, so a fraction stored just below a whole percentage (53/100 is stored as 0.52999997f)
+     * still shows that percentage, and 12.5% shows as "13%". Adds no "+" sign -- callers showing signed changes
+     * prepend it.
      *
      * Examples:
-     *   formatPercent(0.53f)        → "53%"
-     *   formatPercent(2.0f / 3.0f)  → "66.7%"
-     *   formatPercent(0.125f, 2)    → "12.5%"
-     *   formatPercent(0.0004f, 2)   → "0.04%"
-     *   formatPercent(-0.25f)       → "-25%"
+     *   formatPercent(0.53f)          → "53%"
+     *   formatPercent(2.0f / 3.0f)    → "67%"
+     *   formatPercent(2.0f / 3.0f, 1) → "66.7%"
+     *   formatPercent(0.125f, 1)      → "12.5%"
+     *   formatPercent(0.0004f, 2)     → "0.04%"
+     *   formatPercent(-0.25f)         → "-25%"
      *
      * @param fraction The value as a fraction of one (0.53 for 53%)
-     * @param precision The most decimal places to show (default 1)
+     * @param precision The most decimal places to show (default 0: rounded to the nearest whole percentage point)
      */
-    inline std::string formatPercent(float fraction, int precision = 1)
+    inline std::string formatPercent(float fraction, int precision = 0)
     {
-        return floatToString(fraction * 100.0f, {.removeTrailingZeroes = true, .precision = precision}) + "%";
+        // Round here (floatToString() only cuts), in double so the scaling adds no error of its own
+        const double scale = std::pow(10.0, std::max(precision, 0));
+        const double percent = std::round(static_cast<double>(fraction) * 100.0 * scale) / scale;
+        return floatToString(static_cast<float>(percent), {.removeTrailingZeroes = true, .precision = precision}) + "%";
     }
 }

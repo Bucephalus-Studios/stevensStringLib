@@ -383,9 +383,24 @@ TEST(FloatToString, KeepsTrailingZeroesWhenAsked) {
     EXPECT_EQ(floatToString(2.1f, {.removeTrailingZeroes = false, .precision = 2}), "2.10");
 }
 
-TEST(FloatToString, RoundsRatherThanTruncates) {
-    EXPECT_EQ(floatToString(52.9999962f, {.precision = 1}), "53");
-    EXPECT_EQ(floatToString(66.6666f, {.precision = 1}), "66.7");
+TEST(FloatToString, CutsToPrecisionWithoutRounding) {
+    EXPECT_EQ(floatToString(12.4442f, {.precision = 2}), "12.44");
+    EXPECT_EQ(floatToString(15.99002f, {.precision = 1}), "15.9");
+    EXPECT_EQ(floatToString(66.6666f, {.precision = 1}), "66.6");
+    EXPECT_EQ(floatToString(12.5f, {.precision = 0}), "12");
+    EXPECT_EQ(floatToString(-12.4442f, {.precision = 2}), "-12.44");
+}
+
+TEST(FloatToString, CutsTheVisualRepresentationNotTheBinaryValue) {
+    // 0.7f is stored as 0.69999998..., but reads back as 0.7 -- cutting must not give "0.6"
+    EXPECT_EQ(floatToString(0.7f, {.precision = 1}), "0.7");
+    EXPECT_EQ(floatToString(0.3f, {.precision = 1}), "0.3");
+    EXPECT_EQ(floatToString(66.7f, {.precision = 1}), "66.7");
+}
+
+TEST(FloatToString, PadsWholeNumbersWhenKeepingZeroes) {
+    EXPECT_EQ(floatToString(12.0f, {.removeTrailingZeroes = false, .precision = 2}), "12.00");
+    EXPECT_EQ(floatToString(12.0f, {.removeTrailingZeroes = false, .precision = 0}), "12");
 }
 
 TEST(FloatToString, NegativeValueRoundingToZeroHasNoSign) {
@@ -412,16 +427,27 @@ TEST(FormatPercent, RecoversWholePercentagesStoredJustBelow) {
     }
 }
 
-TEST(FormatPercent, DefaultPrecisionIsOneDecimalPlace) {
-    EXPECT_EQ(formatPercent(2.0f / 3.0f), "66.7%");
-    EXPECT_EQ(formatPercent(1.0f / 21.0f), "4.8%");
+TEST(FormatPercent, DefaultRoundsToNearestWholePercentagePoint) {
+    EXPECT_EQ(formatPercent(2.0f / 3.0f), "67%");
+    EXPECT_EQ(formatPercent(1.0f / 21.0f), "5%");
+    EXPECT_EQ(formatPercent(0.125f), "13%");
+    EXPECT_EQ(formatPercent(0.0004f), "0%");
 }
 
 TEST(FormatPercent, PrecisionParameter) {
-    EXPECT_EQ(formatPercent(2.0f / 3.0f, 0), "67%");
+    EXPECT_EQ(formatPercent(2.0f / 3.0f, 1), "66.7%");
+    EXPECT_EQ(formatPercent(1.0f / 21.0f, 1), "4.8%");
+    EXPECT_EQ(formatPercent(0.125f, 1), "12.5%");
+    EXPECT_EQ(formatPercent(0.25f, 1), "25%");
     EXPECT_EQ(formatPercent(0.0004f, 2), "0.04%");
     EXPECT_EQ(formatPercent(0.125f, 2), "12.5%");
-    EXPECT_EQ(formatPercent(0.0004f), "0%");
+}
+
+TEST(FormatPercent, ExactHalvesRoundAwayFromZero) {
+    EXPECT_EQ(formatPercent(0.125f), "13%");
+    EXPECT_EQ(formatPercent(0.135f), "14%");
+    EXPECT_EQ(formatPercent(-0.125f), "-13%");
+    EXPECT_EQ(formatPercent(0.0225f, 1), "2.3%");
 }
 
 TEST(FormatPercent, NegativeFractions) {
